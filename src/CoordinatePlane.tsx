@@ -130,7 +130,7 @@ const CoordinatePlane: React.FC = () => {
         
         const newPoint: Point = {
           x: Math.round(cursorPoint.x * 10) / 10,
-          y: Math.round(cursorPoint.y * 10) / 10,
+          y: Math.round(cursorPoint.y * -10) / 10, // Invert SVG Y to get Cartesian Y
           label: ''
         };
         
@@ -141,6 +141,7 @@ const CoordinatePlane: React.FC = () => {
 
     setDragStart(null);
   };
+
 
   const handleLabelSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -326,10 +327,10 @@ const CoordinatePlane: React.FC = () => {
         {/* Points */}
         {points.map((p, i) => (
           <g key={i}>
-            <circle cx={p.x} cy={p.y} r={viewBox.width / 100} fill="red" />
+            <circle cx={p.x} cy={-p.y} r={viewBox.width / 100} fill="red" />
             <text 
               x={p.x + viewBox.width / 80} 
-              y={p.y - viewBox.width / 80} 
+              y={-p.y - viewBox.width / 80} 
               fontSize={viewBox.width / 40} 
               fill="blue"
               style={{ userSelect: 'none', fontWeight: 'bold' }}
