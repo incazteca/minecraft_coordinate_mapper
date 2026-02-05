@@ -17,6 +17,7 @@ const CoordinatePlane: React.FC = () => {
   const [inputY, setInputY] = useState('');
   const [inputLabel, setInputLabel] = useState('');
   const svgRef = useRef<SVGSVGElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleAddPointByInput = () => {
     const x = parseFloat(inputX);
@@ -32,6 +33,56 @@ const CoordinatePlane: React.FC = () => {
 
   const handleDeletePoint = (index: number) => {
     setPoints(points.filter((_, i) => i !== index));
+  };
+
+  const handleExportJSON = () => {
+    const jsonString = JSON.stringify(points, null, 2);
+    const blob = new Blob([jsonString], { type: 'application/json' });
+    const href = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = href;
+    link.download = 'points.json';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(href);
+  };
+
+  const handleImportJSON = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      try {
+        const json = JSON.parse(event.target?.result as string);
+        if (Array.isArray(json)) {
+          // Basic validation
+          const validPoints = json.filter((p: unknown) => {
+            const point = p as Partial<Point>;
+            return typeof point.x === 'number' && 
+                   typeof point.y === 'number' && 
+                   (typeof point.label === 'string' || point.label === undefined);
+          }).map((p: unknown) => {
+            const point = p as Point;
+            return {
+              x: point.x,
+              y: point.y,
+              label: point.label || `(${point.x}, ${point.y})`
+            };
+          });
+          setPoints(validPoints);
+        }
+      } catch (error) {
+        console.error('Error parsing JSON:', error);
+        alert('Invalid JSON file');
+      }
+    };
+    reader.readAsText(file);
+    // Reset input so the same file can be selected again if needed
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
   };
 
   const handleMouseDown = (e: React.MouseEvent<SVGSVGElement>) => {
@@ -236,6 +287,17 @@ const CoordinatePlane: React.FC = () => {
             ))}
           </ul>
         )}
+        <div style={{ marginTop: '10px', display: 'flex', gap: '5px' }}>
+          <button onClick={handleExportJSON} style={{ flex: 1, padding: '5px' }}>Export JSON</button>
+          <button onClick={() => fileInputRef.current?.click()} style={{ flex: 1, padding: '5px' }}>Import JSON</button>
+          <input 
+            type="file" 
+            ref={fileInputRef} 
+            onChange={handleImportJSON} 
+            accept=".json" 
+            style={{ display: 'none' }} 
+          />
+        </div>
       </div>
 
       <svg
