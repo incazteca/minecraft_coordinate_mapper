@@ -13,7 +13,22 @@ const CoordinatePlane: React.FC = () => {
   const [tempLabel, setTempLabel] = useState('');
   const [dragStart, setDragStart] = useState<{ x: number, y: number, vbX: number, vbY: number } | null>(null);
   const [hasMoved, setHasMoved] = useState(false);
+  const [inputX, setInputX] = useState('');
+  const [inputY, setInputY] = useState('');
+  const [inputLabel, setInputLabel] = useState('');
   const svgRef = useRef<SVGSVGElement>(null);
+
+  const handleAddPointByInput = () => {
+    const x = parseFloat(inputX);
+    const y = parseFloat(inputY);
+    
+    if (!isNaN(x) && !isNaN(y)) {
+      setPoints([...points, { x, y, label: inputLabel || `(${x}, ${y})` }]);
+      setInputX('');
+      setInputY('');
+      setInputLabel('');
+    }
+  };
 
   const handleMouseDown = (e: React.MouseEvent<SVGSVGElement>) => {
     if (isAddingLabel) return;
@@ -159,7 +174,33 @@ const CoordinatePlane: React.FC = () => {
         <h1 style={{ margin: 0, fontSize: '1.2rem' }}>Coordinate Mapper</h1>
         <p style={{ margin: '5px 0 0 0', fontSize: '0.8rem' }}>Drag to pan, Scroll to zoom, Click to add point.</p>
         <p style={{ margin: '5px 0 0 0', fontSize: '0.8rem' }}>Points: {points.length}</p>
-        <button onClick={() => setPoints([])} style={{ marginTop: '10px' }}>Clear All</button>
+        
+        <div style={{ marginTop: '10px', display: 'flex', gap: '5px', alignItems: 'center' }}>
+          <input
+            type="number"
+            placeholder="X"
+            value={inputX}
+            onChange={(e) => setInputX(e.target.value)}
+            style={{ width: '60px', padding: '4px' }}
+          />
+          <input
+            type="number"
+            placeholder="Y"
+            value={inputY}
+            onChange={(e) => setInputY(e.target.value)}
+            style={{ width: '60px', padding: '4px' }}
+          />
+          <input
+            type="text"
+            placeholder="Label"
+            value={inputLabel}
+            onChange={(e) => setInputLabel(e.target.value)}
+            style={{ width: '80px', padding: '4px' }}
+          />
+          <button onClick={handleAddPointByInput} style={{ padding: '4px 8px' }}>Add</button>
+        </div>
+
+        <button onClick={() => setPoints([])} style={{ marginTop: '10px', width: '100%' }}>Clear All</button>
       </div>
 
       <svg
