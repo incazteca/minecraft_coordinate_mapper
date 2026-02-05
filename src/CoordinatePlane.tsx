@@ -30,6 +30,10 @@ const CoordinatePlane: React.FC = () => {
     }
   };
 
+  const handleDeletePoint = (index: number) => {
+    setPoints(points.filter((_, i) => i !== index));
+  };
+
   const handleMouseDown = (e: React.MouseEvent<SVGSVGElement>) => {
     if (isAddingLabel) return;
     setDragStart({ x: e.clientX, y: e.clientY, vbX: viewBox.x, vbY: viewBox.y });
@@ -201,6 +205,37 @@ const CoordinatePlane: React.FC = () => {
         </div>
 
         <button onClick={() => setPoints([])} style={{ marginTop: '10px', width: '100%' }}>Clear All</button>
+      </div>
+
+      <div style={{ position: 'absolute', top: 20, right: 20, zIndex: 10, background: 'white', padding: '10px', borderRadius: '8px', boxShadow: '0 2px 10px rgba(0,0,0,0.1)', maxHeight: '80vh', overflowY: 'auto', minWidth: '200px' }}>
+        <h3 style={{ margin: '0 0 10px 0', fontSize: '1rem' }}>Points List</h3>
+        {points.length === 0 ? (
+          <p style={{ margin: 0, fontSize: '0.8rem', color: '#666' }}>No points added</p>
+        ) : (
+          <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+            {points.map((p, i) => (
+              <li key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '5px', padding: '5px', background: '#f9f9f9', borderRadius: '4px' }}>
+                <span style={{ fontSize: '0.8rem', marginRight: '10px' }}>
+                  <strong>{p.label}</strong>: ({p.x}, {p.y})
+                </span>
+                <button 
+                  onClick={() => handleDeletePoint(i)}
+                  style={{ 
+                    padding: '2px 6px', 
+                    fontSize: '0.7rem', 
+                    background: '#ff4444', 
+                    color: 'white', 
+                    border: 'none', 
+                    borderRadius: '4px',
+                    cursor: 'pointer'
+                  }}
+                >
+                  X
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       <svg
