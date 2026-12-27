@@ -100,7 +100,9 @@ page falls back to `2026-02-05-earth.json`.
 - `x`, `y`, `z` — integer block coordinates (Y is height).
 - `label` — display name shown in the sidebar and as a 3D label.
 
-The app ignores entries whose coordinates are not finite numbers.
+Upload validation requires those four fields (finite numbers for `x`/`y`/`z`,
+non-empty `label`); extra keys are ignored and only the four fields are
+stored. The app ignores entries whose coordinates are not finite numbers.
 
 ## Contributing
 

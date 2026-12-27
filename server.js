@@ -53,13 +53,15 @@ async function readJson(req, res) {
   }
 }
 
-// The POI schema used by 2026-02-05-earth.json: an object with exactly
-// finite numeric x, y, z and a non-empty string label.
+// The POI schema used by 2026-02-05-earth.json: an object with finite
+// numeric x, y, z and a non-empty string label. Extra keys are ignored
+// (only the four fields are stored), so files carrying extra metadata
+// still conform.
 function validatePoi(p) {
   if (!p || typeof p !== 'object' || Array.isArray(p)) return 'POI must be a JSON object.';
-  const keys = Object.keys(p);
-  if (keys.length !== 4 || !['x', 'y', 'z', 'label'].every(k => k in p))
-    return 'POI must have exactly the keys x, y, z and label.';
+  const missing = ['x', 'y', 'z', 'label'].filter(k => !(k in p));
+  if (missing.length)
+    return `POI is missing required key(s): ${missing.join(', ')} (got keys: ${Object.keys(p).join(', ') || 'none'}).`;
   for (const k of ['x', 'y', 'z'])
     if (typeof p[k] !== 'number' || !Number.isFinite(p[k])) return `POI "${k}" must be a finite number.`;
   if (typeof p.label !== 'string' || !p.label.trim()) return 'POI "label" must be a non-empty string.';
