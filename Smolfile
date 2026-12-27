@@ -1,0 +1,37 @@
+# A machine to run a coding agent in. The project directory is mounted at
+# /workspace, the network is on, and the agents are installed once, on the
+# machine's first start. Swap the npm line for whichever agent you use.
+image = "node:24-bookworm-slim"
+net = true
+# Reach services on the host's loopback (e.g. a host-run Postgres) via
+# host.smolvm.internal / host.docker.internal, like Docker's host gateway.
+net_backend = "virtio-net"
+cpus = 4
+memory = 4096
+
+# The agent runs as root inside the machine. Claude Code refuses its
+# skip-permissions mode as root unless told it is in a sandbox, which it is.
+env = ["IS_SANDBOX=1"]
+
+[dev]
+volumes = [".:/workspace", "$HOME/.pi:/root/.pi"]
+workdir = "/workspace"
+init = [
+  "apt-get update -qq && apt-get install -y --no-install-recommends bash ca-certificates git ripgrep fd-find curl fonts-liberation",
+  "rm -rf /var/lib/apt/lists/*",
+  # The repo is owned by your host user; git refuses it as root without this.
+  "git config --system --add safe.directory '*'",
+  "npm install -g  --ignore-scripts @earendil-works/pi-coding-agent",
+  "curl -fsSL https://go.dev/dl/go1.25.6.linux-amd64.tar.gz -o /tmp/go.tgz && tar -C /usr/local -xzf /tmp/go.tgz && rm /tmp/go.tgz",
+  # Symlink go into /usr/local/bin so it's on PATH for all shells, not just interactive ones.
+  "ln -sf /usr/local/go/bin/go /usr/local/bin/go && ln -sf /usr/local/go/bin/gofmt /usr/local/bin/gofmt",
+  "echo \"export PATH=$PATH:/usr/local/go/bin:$HOME/go/bin\" >> /root/.bashrc",
+  # pi-agent-browser-native drives the agent-browser CLI; install both.
+  "npm install -g agent-browser",
+  # --with-deps installs Chrome for Testing's system libraries; no apt chromium needed.
+  "agent-browser install --with-deps",
+  "pi install npm:pi-agent-browser-native",
+]
+
+[auth]
+ssh_agent = true

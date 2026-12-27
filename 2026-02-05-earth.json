@@ -1,0 +1,68 @@
+[
+  {
+    "x": -194,
+    "y": 72,
+    "z": 313,
+    "label": "Home"
+  },
+  {
+    "x": -230,
+    "y": 65,
+    "z": 239,
+    "label": "Lava Springs / Portal"
+  },
+  {
+    "x": -287,
+    "y": 64,
+    "z": -1179,
+    "label": "Ocean"
+  },
+  {
+    "x": -307,
+    "y": 63,
+    "z": -1494,
+    "label": "Island"
+  },
+  {
+    "x": -471,
+    "y": 62,
+    "z": -1693,
+    "label": "Other Ship"
+  },
+  {
+    "x": -180,
+    "y": 75,
+    "z": -2491,
+    "label": "Island Campout"
+  },
+  {
+    "x": -191,
+    "y": 64,
+    "z": -3030,
+    "label": "Taiga Village"
+  },
+  {
+    "x": 1050,
+    "y": 67,
+    "z": 371,
+    "label": "Elder Village"
+  },
+  {
+    "x": -1271,
+    "y": 63,
+    "z": 753,
+    "label": "Lost Village"
+  },
+  {
+    "x": -234,
+    "y": 72,
+    "z": -359,
+    "label": "Valley Portal"
+  },
+  {
+    "x": -221,
+    "y": 72,
+    "z": 579,
+    "label": "Open Mine"
+  }
+]
