@@ -1,13 +1,502 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>coordinate_mapper</title>
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Earth POIs — 3D Map · 2026-02-05</title>
+<style>
+  :root{
+    --bg:#0b0f14; --panel:#111820; --panel2:#171f2a; --line:#263242;
+    --text:#e8eef5; --muted:#93a4b8; --accent:#ffb02e; --accent2:#4cc2ff;
+    --danger:#ff5d5d;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:var(--bg);color:var(--text);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden}
+  #app{display:flex;height:100vh;width:100vw}
+
+  /* ---------- Sidebar ---------- */
+  aside{width:360px;min-width:300px;max-width:420px;background:var(--panel);
+    border-right:1px solid var(--line);display:flex;flex-direction:column;z-index:10}
+  header{padding:18px 18px 12px;border-bottom:1px solid var(--line)}
+  header h1{margin:0;font-size:20px;letter-spacing:.02em}
+  header h1 span{color:var(--accent)}
+  header p{margin:6px 0 0;color:var(--muted);font-size:13px;line-height:1.45}
+  .stats{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+  .stat{background:var(--panel2);border:1px solid var(--line);border-radius:8px;
+    padding:6px 9px;font-size:12px;color:var(--muted)}
+  .stat b{display:block;color:var(--text);font-size:14px}
+  #search{margin:12px 14px 6px;width:calc(100% - 28px);padding:9px 11px;
+    background:#0d131b;color:var(--text);border:1px solid var(--line);
+    border-radius:8px;font-size:14px;outline:none}
+  #search:focus{border-color:var(--accent2)}
+  #list{flex:1;overflow-y:auto;padding:6px 10px 14px;list-style:none;margin:0}
+  .poi{display:flex;gap:11px;align-items:flex-start;width:100%;text-align:left;
+    background:transparent;border:1px solid transparent;border-radius:10px;
+    padding:10px 9px;cursor:pointer;color:var(--text);font:inherit}
+  .poi:hover{background:var(--panel2)}
+  .poi.active{background:var(--panel2);border-color:var(--accent)}
+  .dot{flex:0 0 14px;width:14px;height:14px;border-radius:50%;margin-top:3px;
+    border:2px solid rgba(255,255,255,.85);box-shadow:0 0 8px currentColor}
+  .poi .name{font-weight:600;font-size:14.5px}
+  .poi .coords{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+    color:var(--muted);font-size:12.5px;margin-top:3px}
+  .poi .meta{font-size:12px;color:var(--muted);margin-top:3px}
+  .poi .meta b{color:var(--accent2);font-weight:600}
+  .empty{color:var(--muted);text-align:center;padding:24px 10px;font-size:14px}
+
+  /* ---------- 3D view ---------- */
+  main{flex:1;position:relative;min-width:0}
+  #scene{position:absolute;inset:0;display:block;cursor:grab}
+  #scene:active{cursor:grabbing}
+  .hud{position:absolute;top:14px;left:14px;background:rgba(13,19,27,.88);
+    border:1px solid var(--line);border-radius:10px;padding:11px 13px;
+    font-size:13px;backdrop-filter:blur(4px);max-width:340px;pointer-events:none}
+  .hud b{color:var(--accent)}
+  .hud .coords{font-family:ui-monospace,Menlo,monospace;color:var(--accent2)}
+  .hud .hint{color:var(--muted);font-size:12px;margin-top:5px;line-height:1.5}
+  .controls{position:absolute;left:14px;bottom:14px;background:rgba(13,19,27,.92);
+    border:1px solid var(--line);border-radius:10px;padding:12px 14px;
+    display:flex;flex-direction:column;gap:9px;font-size:13px;min-width:260px}
+  .controls label{display:flex;justify-content:space-between;align-items:center;gap:12px}
+  .controls input[type=range]{flex:1;accent-color:var(--accent)}
+  .controls .row{display:flex;gap:8px;flex-wrap:wrap}
+  .controls button{background:var(--panel2);color:var(--text);border:1px solid var(--line);
+    border-radius:7px;padding:6px 11px;cursor:pointer;font-size:13px}
+  .controls button:hover{border-color:var(--accent2)}
+  .controls button.on{background:var(--accent);color:#111;border-color:var(--accent);font-weight:600}
+  .legend{position:absolute;right:14px;bottom:14px;background:rgba(13,19,27,.88);
+    border:1px solid var(--line);border-radius:10px;padding:10px 13px;font-size:12.5px;
+    color:var(--muted);line-height:1.8}
+  .legend i{display:inline-block;width:12px;height:3px;vertical-align:middle;margin-right:7px}
+  #tooltip{position:absolute;pointer-events:none;background:#0d131b;border:1px solid var(--accent2);
+    border-radius:8px;padding:7px 10px;font-size:13px;display:none;z-index:5;white-space:nowrap}
+  #tooltip .c{font-family:ui-monospace,Menlo,monospace;color:var(--accent2);font-size:12px}
+  #loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);
+    background:var(--bg);z-index:20;font-size:15px}
+  @media (max-width:760px){
+    #app{flex-direction:column}
+    aside{width:100%;max-width:none;min-width:0;height:44vh;border-right:none;border-bottom:1px solid var(--line)}
+    main{height:56vh}
+    .legend{display:none}
+    .controls{min-width:0;right:14px}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside>
+    <header>
+      <h1>🗺️ Earth <span>POIs</span> · 3D</h1>
+      <p>Points of interest from <code>2026-02-05-earth.json</code>.<br>
+         <b>Y = height</b> in Minecraft. X/Z are horizontal.</p>
+      <div class="stats">
+        <div class="stat"><b id="statCount">–</b>POIs</div>
+        <div class="stat"><b id="statX">–</b>X range</div>
+        <div class="stat"><b id="statZ">–</b>Z range</div>
+        <div class="stat"><b id="statY">–</b>Y range</div>
+      </div>
+    </header>
+    <input id="search" type="search" placeholder="Filter POIs by name…" autocomplete="off">
+    <ul id="list"></ul>
+  </aside>
+
+  <main>
+    <canvas id="scene"></canvas>
+    <div id="loading">Loading 3D scene…</div>
+
+    <div class="hud" id="hud">
+      <div id="hudTitle"><b>All POIs</b></div>
+      <div id="hudCoords" class="coords"></div>
+      <div id="hudMeta" class="hint"></div>
+      <div class="hint">Drag to <b>rotate</b> · Scroll / pinch to <b>zoom</b> · Right-drag to pan · Click a marker or list entry to focus it (rotation then pivots on it). Click it again, empty space, or press <b>Esc</b> to unselect — rotation then pivots on the centre of the screen.</div>
+    </div>
+
+    <div class="controls">
+      <label>Height (Y) exaggeration
+        <input id="yExag" type="range" min="1" max="30" step="1" value="10">
+        <b id="yExagVal">×10</b>
+      </label>
+      <div class="row">
+        <button id="btnLabels" class="on">Labels</button>
+        <button id="btnDrops" class="on">Height lines</button>
+        <button id="btnTrueScale">True scale (×1)</button>
+        <button id="btnTop">Top view</button>
+        <button id="btnReset">Reset view</button>
+        <button id="btnClear">Clear selection</button>
+      </div>
+    </div>
+
+    <div class="legend">
+      <div><i style="background:#ff5d5d"></i>X — East / West</div>
+      <div><i style="background:#3ddc74"></i>Y — Height (up)</div>
+      <div><i style="background:#4cc2ff"></i>Z — South / North</div>
+    </div>
+    <div id="tooltip"></div>
+  </main>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* Fallback copy — used only if the JSON can't be fetched (e.g. file://).
+   Normally the app loads 2026-02-05-earth.json next to this page. */
+const FALLBACK = [
+  {"x":-194,"y":72,"z":313,"label":"Home"},
+  {"x":-230,"y":65,"z":239,"label":"Lava Springs / Portal"},
+  {"x":-287,"y":64,"z":-1179,"label":"Ocean"},
+  {"x":-307,"y":63,"z":-1494,"label":"Island"},
+  {"x":-471,"y":62,"z":-1693,"label":"Other Ship"},
+  {"x":-180,"y":75,"z":-2491,"label":"Island Campout"},
+  {"x":-191,"y":64,"z":-3030,"label":"Taiga Village"},
+  {"x":1050,"y":67,"z":371,"label":"Elder Village"},
+  {"x":-1271,"y":63,"z":753,"label":"Lost Village"},
+  {"x":-234,"y":72,"z":-359,"label":"Valley Portal"},
+  {"x":-221,"y":72,"z":579,"label":"Open Mine"}
+];
+const PALETTE = ['#ffb02e','#4cc2ff','#ff5d8f','#3ddc74','#c792ff','#ffe14c',
+                 '#ff8a3d','#4ce0c2','#ff5d5d','#8ab4ff','#d4ff4c'];
+
+let pois = [], selected = null, yExag = 10;
+let center = { x: 0, z: 0 };            // XZ centre of the bounding box
+let markerGroup, dropGroup, labelGroup, raycaster, pointer;
+let markerMeshes = [];                  // { mesh, poi, label }
+let focusGoal = null;                   // { target:Vector3, camera:Vector3 }
+let recenterPivot = false;              // unselected: snap orbit target to screen centre on next rotate
+let downPos = null;                     // pointerdown position, to tell clicks from drags
+
+/* ---------------- scene setup ---------------- */
+const canvas = document.getElementById('scene');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b0f14);
+scene.fog = new THREE.Fog(0x0b0f14, 9000, 16000);
+
+const camera = new THREE.PerspectiveCamera(55, 1, 1, 30000);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance = 60;
+controls.maxDistance = 12000;
+
+scene.add(new THREE.AmbientLight(0xffffff, 1.1));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+sun.position.set(2000, 4000, 1500);
+scene.add(sun);
+
+raycaster = new THREE.Raycaster();
+pointer = new THREE.Vector2();
+
+function resize() {
+  const r = canvas.parentElement.getBoundingClientRect();
+  renderer.setSize(r.width, r.height, false);
+  camera.aspect = r.width / r.height;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+
+/* ---------------- helpers ---------------- */
+const toDisplay = p => new THREE.Vector3(p.x - center.x, p.y * yExag, p.z - center.z);
+const fmt = (p) => `X ${p.x} · Y ${p.y} · Z ${p.z}`;
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z).toFixed(0);
+
+function textSprite(text, { size = 44, color = '#fff', bg = 'rgba(13,19,27,0.82)' } = {}) {
+  const c = document.createElement('canvas');
+  const ctx = c.getContext('2d');
+  ctx.font = `600 ${size}px system-ui, sans-serif`;
+  const w = Math.ceil(ctx.measureText(text).width) + 28, h = size + 26;
+  c.width = w; c.height = h;
+  const ctx2 = c.getContext('2d');
+  ctx2.fillStyle = bg;
+  ctx2.beginPath(); ctx2.roundRect(2, 2, w - 4, h - 4, 12); ctx2.fill();
+  ctx2.strokeStyle = 'rgba(255,255,255,.35)'; ctx2.stroke();
+  ctx2.font = `600 ${size}px system-ui, sans-serif`;
+  ctx2.fillStyle = color; ctx2.textAlign = 'center'; ctx2.textBaseline = 'middle';
+  ctx2.fillText(text, w / 2, h / 2 + 2);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false }));
+  sp.scale.set(w / h * 52, 52, 1);
+  return sp;
+}
+
+function buildWorld() {
+  scene.traverse(o => { if (o.userData.world) scene.remove(o); });
+  markerGroup = new THREE.Group(); dropGroup = new THREE.Group(); labelGroup = new THREE.Group();
+  [markerGroup, dropGroup, labelGroup].forEach(g => { g.userData.world = true; scene.add(g); });
+  markerMeshes = [];
+
+  const xs = pois.map(p => p.x), zs = pois.map(p => p.z);
+  const spanX = Math.max(...xs) - Math.min(...xs), spanZ = Math.max(...zs) - Math.min(...zs);
+  const groundSize = Math.max(spanX, spanZ) * 1.25 + 600;
+
+  // Ground plane + grid on XZ at Y=0
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(groundSize, groundSize),
+    new THREE.MeshStandardMaterial({ color: 0x14202e, roughness: 1 }));
+  ground.rotation.x = -Math.PI / 2; ground.userData.world = true; scene.add(ground);
+
+  const grid = new THREE.GridHelper(groundSize, Math.round(groundSize / 250), 0x2b435c, 0x1c2c3e);
+  grid.position.y = 1; grid.userData.world = true; scene.add(grid);
+
+  // Axes through the centre (origin of the world = centre of POI bounds)
+  const axis = (dir, color) => {
+    const len = groundSize / 2;
+    const g = new THREE.BufferGeometry().setFromPoints([dir.clone().multiplyScalar(-len), dir.clone().multiplyScalar(len)]);
+    const line = new THREE.Line(g, new THREE.LineBasicMaterial({ color }));
+    line.position.y = 2; line.userData.world = true; scene.add(line);
+  };
+  axis(new THREE.Vector3(1, 0, 0), 0xff5d5d);
+  axis(new THREE.Vector3(0, 0, 1), 0x4cc2ff);
+  const yLen = Math.max(...pois.map(p => p.y)) * yExag * 1.15;
+  const yAxis = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, yLen, 0)]),
+    new THREE.LineBasicMaterial({ color: 0x3ddc74 }));
+  yAxis.userData.world = true; scene.add(yAxis);
+
+  [['+X', new THREE.Vector3(groundSize / 2 + 60, 20, 0), '#ff5d5d'],
+   ['+Z', new THREE.Vector3(0, 20, groundSize / 2 + 60), '#4cc2ff'],
+   ['+Y', new THREE.Vector3(0, yLen + 60, 0), '#3ddc74']
+  ].forEach(([t, pos, col]) => {
+    const s = textSprite(t, { color: col }); s.position.copy(pos); s.userData.world = true; scene.add(s);
+  });
+
+  // One marker (+ label + ground projection) per POI
+  pois.forEach((p, i) => {
+    const pos = toDisplay(p);
+    const color = new THREE.Color(PALETTE[i % PALETTE.length]);
+
+    const mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(28, 24, 24),
+      new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: .45, roughness: .35 }));
+    mesh.position.copy(pos); mesh.userData.poi = p; markerGroup.add(mesh);
+
+    // Ring so markers stay visible when zoomed out
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(40, 4, 10, 40),
+      new THREE.MeshBasicMaterial({ color }));
+    ring.position.copy(pos); markerGroup.add(ring);
+
+    // Vertical "height" line down to the ground
+    const drop = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(pos.x, 0, pos.z), pos]),
+      new THREE.LineDashedMaterial({ color, dashSize: 22, gapSize: 14, transparent: true, opacity: .75 }));
+    drop.computeLineDistances(); dropGroup.add(drop);
+
+    const proj = new THREE.Mesh(new THREE.CircleGeometry(26, 24),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .9 }));
+    proj.rotation.x = -Math.PI / 2; proj.position.set(pos.x, 3, pos.z); dropGroup.add(proj);
+
+    const label = textSprite(p.label);
+    label.position.set(pos.x, pos.y + 70, pos.z); labelGroup.add(label);
+    markerMeshes.push({ mesh, ring, poi: p, label });
+  });
+  applyVisibility();
+  refreshSelection();
+}
+
+function applyVisibility() {
+  if (labelGroup) labelGroup.visible = document.getElementById('btnLabels').classList.contains('on');
+  if (dropGroup) dropGroup.visible = document.getElementById('btnDrops').classList.contains('on');
+}
+
+function refreshSelection() {
+  markerMeshes.forEach(({ mesh, ring, poi }) => {
+    const active = selected === poi;
+    mesh.scale.setScalar(active ? 1.6 : 1);
+    ring.visible = active || markerMeshes.length <= 20;
+    ring.scale.setScalar(active ? 1.4 : 1);
+  });
+  document.querySelectorAll('.poi').forEach(el =>
+    el.classList.toggle('active', selected && el.dataset.label === selected.label));
+  const hud = document.getElementById('hud');
+  if (selected) {
+    document.getElementById('hudTitle').innerHTML = `<b style="color:${PALETTE[pois.indexOf(selected) % PALETTE.length]}">● ${selected.label}</b>`;
+    document.getElementById('hudCoords').textContent = fmt(selected);
+    document.getElementById('hudMeta').innerHTML =
+      pois.length > 1 ? `Distance from ${pois[0].label}: <b>${dist(selected, pois[0])}</b> blocks` : '';
+  } else {
+    document.getElementById('hudTitle').innerHTML = '<b>All POIs</b>';
+    document.getElementById('hudCoords').textContent = '';
+    document.getElementById('hudMeta').textContent = '';
+  }
+}
+
+/* ---------------- sidebar ---------------- */
+function renderList(filter = '') {
+  const ul = document.getElementById('list');
+  ul.innerHTML = '';
+  const shown = pois.filter(p => p.label.toLowerCase().includes(filter.toLowerCase()));
+  if (!shown.length) { ul.innerHTML = '<li class="empty">No POIs match your filter.</li>'; return; }
+  shown.forEach(p => {
+    const li = document.createElement('li');
+    const btn = document.createElement('button');
+    btn.className = 'poi'; btn.dataset.label = p.label;
+    const col = PALETTE[pois.indexOf(p) % PALETTE.length];
+    btn.innerHTML = `<span class="dot" style="background:${col};color:${col}"></span>
+      <span><span class="name"></span>
+      <div class="coords">${fmt(p)}</div>
+      <div class="meta">Height Y <b>${p.y}</b>${p !== pois[0] ? ` · ${dist(p, pois[0])} blocks from ${pois[0].label}` : ' · (reference)'}</div></span>`;
+    btn.querySelector('.name').textContent = p.label;
+    btn.onclick = () => (selected === p ? deselectPoi() : focusPoi(p));
+    li.appendChild(btn); ul.appendChild(li);
+  });
+  refreshSelection();
+}
+
+/* ---------------- camera focus ---------------- */
+function flyTo(target, cameraPos) {
+  // Lock the controls while flying so a drag can't cancel the flight
+  // halfway and leave the target neither centred nor the orbit pivot.
+  controls.enabled = false;
+  focusGoal = { target: target.clone(), camera: cameraPos.clone() };
+}
+function focusPoi(p) {
+  selected = p;
+  recenterPivot = false;
+  const pos = toDisplay(p);
+  const dir = camera.position.clone().sub(controls.target).normalize();
+  if (dir.lengthSq() === 0) dir.set(1, .6, 1).normalize();
+  flyTo(pos, pos.clone().add(dir.multiplyScalar(750)));
+  refreshSelection();
+}
+function deselectPoi() {
+  if (!selected) return;
+  selected = null;
+  focusGoal = null;
+  controls.enabled = true;
+  // Don't move the camera/target now — that would jump the view. Instead,
+  // the next rotate re-pivots on whatever is at the screen centre.
+  recenterPivot = true;
+  refreshSelection();
+}
+function resetView() {
+  selected = null; focusGoal = null; controls.enabled = true; recenterPivot = false;
+  const y = pois.length ? Math.max(...pois.map(p => p.y)) * yExag : 600;
+  camera.position.set(2600, y + 2200, 2600);
+  controls.target.set(0, y * .65, 0);
+  refreshSelection();
+}
+
+/* ---------------- events ---------------- */
+document.getElementById('search').addEventListener('input', e => renderList(e.target.value));
+document.getElementById('yExag').addEventListener('input', e => {
+  yExag = +e.target.value;
+  document.getElementById('yExagVal').textContent = '×' + yExag;
+  buildWorld(); // rebuild so heights rescale; selection preserved
+  if (selected) controls.target.copy(toDisplay(selected));
+});
+document.getElementById('btnTrueScale').onclick = () => {
+  document.getElementById('yExag').value = 1;
+  document.getElementById('yExag').dispatchEvent(new Event('input'));
+};
+document.getElementById('btnLabels').onclick = e => { e.target.classList.toggle('on'); applyVisibility(); };
+document.getElementById('btnDrops').onclick = e => { e.target.classList.toggle('on'); applyVisibility(); };
+document.getElementById('btnReset').onclick = resetView;
+document.getElementById('btnClear').onclick = deselectPoi;
+document.getElementById('btnTop').onclick = () => {
+  selected = null; recenterPivot = false;
+  const y = Math.max(...pois.map(p => p.y)) * yExag;
+  flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.001, y + 5200, 0.001));
+  refreshSelection();
+};
+addEventListener('keydown', e => { if (e.key === 'Escape') deselectPoi(); });
+
+/* When unselected, rotation must pivot on the centre of the screen, not on
+   a stale target. Put the target on the camera's forward ray at the same
+   distance it already is — that point projects exactly onto the centre,
+   so orbiting from here keeps the centre fixed. Called on rotate start. */
+function recenterPivotOnScreenCenter() {
+  const dir = new THREE.Vector3();
+  camera.getWorldDirection(dir);
+  controls.target.copy(camera.position).addScaledVector(dir, camera.position.distanceTo(controls.target));
+}
+canvas.addEventListener('pointerdown', e => {
+  downPos = { x: e.clientX, y: e.clientY };
+  const isRotate = (e.pointerType === 'mouse' && e.button === 0) ||
+                   (e.pointerType === 'touch' && e.isPrimary);
+  if (recenterPivot && isRotate) { recenterPivotOnScreenCenter(); recenterPivot = false; }
+});
+canvas.addEventListener('wheel', () => {
+  if (recenterPivot) { recenterPivotOnScreenCenter(); recenterPivot = false; }
+}, { passive: true });
+
+canvas.addEventListener('pointermove', e => {
+  const r = canvas.getBoundingClientRect();
+  pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  raycaster.setFromCamera(pointer, camera);
+  const hit = raycaster.intersectObjects(markerMeshes.map(m => m.mesh))[0];
+  const tip = document.getElementById('tooltip');
+  if (hit) {
+    const p = hit.object.userData.poi;
+    tip.style.display = 'block';
+    tip.style.left = (e.clientX - r.left + 14) + 'px';
+    tip.style.top = (e.clientY - r.top + 12) + 'px';
+    tip.innerHTML = `<b>${p.label}</b><br><span class="c">${fmt(p)}</span>`;
+    canvas.style.cursor = 'pointer';
+  } else { tip.style.display = 'none'; canvas.style.cursor = 'grab'; }
+});
+canvas.addEventListener('click', e => {
+  // A click after a drag (rotate/pan) is not a selection gesture.
+  if (downPos && Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 6) return;
+  const r = canvas.getBoundingClientRect();
+  pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  raycaster.setFromCamera(pointer, camera);
+  const hit = raycaster.intersectObjects(markerMeshes.map(m => m.mesh))[0];
+  if (hit) (hit.object.userData.poi === selected ? deselectPoi() : focusPoi(hit.object.userData.poi));
+  else deselectPoi();
+});
+
+/* ---------------- animate ---------------- */
+function animate() {
+  requestAnimationFrame(animate);
+  if (focusGoal) {
+    controls.target.lerp(focusGoal.target, .12);
+    camera.position.lerp(focusGoal.camera, .12);
+    if (camera.position.distanceTo(focusGoal.camera) < 4) {
+      // Land exactly on the goal: the POI is then precisely at the screen
+      // centre and is exactly the orbit pivot.
+      controls.target.copy(focusGoal.target);
+      camera.position.copy(focusGoal.camera);
+      focusGoal = null;
+      controls.enabled = true;
+    }
+  }
+  markerMeshes.forEach(({ mesh }, i) => mesh.rotation.y += .01);
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+/* ---------------- boot ---------------- */
+async function boot() {
+  try {
+    const res = await fetch('2026-02-05-earth.json');
+    if (!res.ok) throw new Error(res.status);
+    pois = await res.json();
+  } catch { pois = FALLBACK; }
+  pois = pois.filter(p => Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z));
+
+  center.x = (Math.min(...pois.map(p => p.x)) + Math.max(...pois.map(p => p.x))) / 2;
+  center.z = (Math.min(...pois.map(p => p.z)) + Math.max(...pois.map(p => p.z))) / 2;
+
+  document.getElementById('statCount').textContent = pois.length;
+  document.getElementById('statX').textContent = `${Math.min(...pois.map(p => p.x))} … ${Math.max(...pois.map(p => p.x))}`;
+  document.getElementById('statZ').textContent = `${Math.min(...pois.map(p => p.z))} … ${Math.max(...pois.map(p => p.z))}`;
+  document.getElementById('statY').textContent = `${Math.min(...pois.map(p => p.y))} … ${Math.max(...pois.map(p => p.y))}`;
+
+  resize(); buildWorld(); renderList(); resetView();
+  document.getElementById('loading').remove();
+  animate();
+}
+boot();
+</script>
+</body>
 </html>
