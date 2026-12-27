@@ -113,6 +113,17 @@
       <button type="submit" style="background:var(--accent);border:none;border-radius:7px;padding:8px;cursor:pointer;font-weight:600">Upload server</button>
       <div id="uploadMsg" role="alert" style="min-height:1em"></div>
     </form>
+    <form id="addPoiForm" style="margin:12px 14px 4px;padding:12px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;display:flex;flex-direction:column;gap:8px;font-size:13px">
+      <b>Add a POI to the selected server</b>
+      <label>Label <input id="poiLabel" type="text" required placeholder="e.g. New Camp" style="display:block;width:100%;margin-top:4px;padding:7px;background:#0d131b;color:var(--text);border:1px solid var(--line);border-radius:7px"></label>
+      <div style="display:flex;gap:8px">
+        <label style="flex:1">X <input id="poiX" type="number" required step="any" style="display:block;width:100%;margin-top:4px;padding:7px;background:#0d131b;color:var(--text);border:1px solid var(--line);border-radius:7px"></label>
+        <label style="flex:1">Y <input id="poiY" type="number" required step="any" style="display:block;width:100%;margin-top:4px;padding:7px;background:#0d131b;color:var(--text);border:1px solid var(--line);border-radius:7px"></label>
+        <label style="flex:1">Z <input id="poiZ" type="number" required step="any" style="display:block;width:100%;margin-top:4px;padding:7px;background:#0d131b;color:var(--text);border:1px solid var(--line);border-radius:7px"></label>
+      </div>
+      <button type="submit" style="background:var(--accent2);border:none;border-radius:7px;padding:8px;cursor:pointer;font-weight:600;color:#111">Add POI</button>
+      <div id="addPoiMsg" role="alert" style="min-height:1em"></div>
+    </form>
     <input id="search" type="search" placeholder="Filter POIs by name…" autocomplete="off">
     <ul id="list"></ul>
   </aside>
@@ -420,6 +431,13 @@ document.getElementById('btnLabels').onclick = e => { e.target.classList.toggle(
 document.getElementById('btnDrops').onclick = e => { e.target.classList.toggle('on'); applyVisibility(); };
 document.getElementById('btnReset').onclick = resetView;
 document.getElementById('btnExport').onclick = () => {
+  if (currentServer) { // export the persisted server, including any added POIs
+    const a = document.createElement('a');
+    a.href = `/api/servers/${currentServer.id}/export`;
+    a.download = `${currentServer.name}-pois.json`;
+    a.click();
+    return;
+  }
   const data = pois.map(p => ({ x: p.x, y: p.y, z: p.z, label: p.label }));
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
@@ -428,6 +446,30 @@ document.getElementById('btnExport').onclick = () => {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
+document.getElementById('addPoiForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const msg = document.getElementById('addPoiMsg');
+  if (!currentServer) { msg.style.color = 'var(--danger)'; msg.textContent = 'Select or upload a server first.'; return; }
+  const poi = {
+    label: document.getElementById('poiLabel').value.trim(),
+    x: Number(document.getElementById('poiX').value),
+    y: Number(document.getElementById('poiY').value),
+    z: Number(document.getElementById('poiZ').value)
+  };
+  if (!poi.label || !['x', 'y', 'z'].every(k => Number.isFinite(poi[k]))) {
+    msg.style.color = 'var(--danger)'; msg.textContent = 'Label and finite numeric X, Y, Z are required.'; return;
+  }
+  const res = await fetch(`/api/servers/${currentServer.id}/pois`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(poi)
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    msg.style.color = 'var(--danger)'; msg.textContent = body.error || `Failed to add POI (${res.status}).`; return;
+  }
+  msg.style.color = 'var(--accent2)'; msg.textContent = `Added “${poi.label}”.`;
+  e.target.reset();
+  await loadServer(currentServer.id);
+});
 document.getElementById('btnClear').onclick = deselectPoi;
 document.getElementById('btnTop').onclick = () => {
   selected = null; recenterPivot = false;
