@@ -16,6 +16,8 @@ A single-page web app that plots the Minecraft points of interest from
   Y 62–75 while X/Z span thousands of blocks, so heights would otherwise be
   invisible. "True scale (×1)", "Top view", and "Reset view" are also provided
 - Hover tooltips, label / height-line toggles, and a responsive layout
+- **Export POIs (JSON)** — downloads the currently displayed POIs as a JSON
+  array in the same `{x, y, z, label}` format as `2026-02-05-earth.json`
 
 ## Project layout
 

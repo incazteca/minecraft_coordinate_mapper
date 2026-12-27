@@ -124,6 +124,7 @@
         <button id="btnTop">Top view</button>
         <button id="btnReset">Reset view</button>
         <button id="btnClear">Clear selection</button>
+        <button id="btnExport">Export POIs (JSON)</button>
       </div>
     </div>
 
@@ -401,6 +402,15 @@ document.getElementById('btnTrueScale').onclick = () => {
 document.getElementById('btnLabels').onclick = e => { e.target.classList.toggle('on'); applyVisibility(); };
 document.getElementById('btnDrops').onclick = e => { e.target.classList.toggle('on'); applyVisibility(); };
 document.getElementById('btnReset').onclick = resetView;
+document.getElementById('btnExport').onclick = () => {
+  const data = pois.map(p => ({ x: p.x, y: p.y, z: p.z, label: p.label }));
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'pois-export.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
 document.getElementById('btnClear').onclick = deselectPoi;
 document.getElementById('btnTop').onclick = () => {
   selected = null; recenterPivot = false;
