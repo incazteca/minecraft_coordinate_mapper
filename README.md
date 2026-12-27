@@ -18,6 +18,10 @@ A single-page web app that plots the Minecraft points of interest from
 - Hover tooltips, label / height-line toggles, and a responsive layout
 - **Export POIs (JSON)** — downloads the currently displayed POIs as a JSON
   array in the same `{x, y, z, label}` format as `2026-02-05-earth.json`
+- **Upload a server** — provide a POI JSON file plus a server name, address,
+  and description to store a new server in the database. Malformed JSON and
+  files not matching the `{x, y, z, label}` schema are rejected. When the
+  database is empty the page prompts the user to upload a file
 
 ## Project layout
 
@@ -65,8 +69,9 @@ Servers and their POIs are stored in a SQLite database (`pois.db`) and
 served through a small JSON API (`GET /api/servers`, `GET /api/servers/:id`,
 `POST /api/servers`, `POST /api/servers/:id/pois`,
 `GET /api/servers/:id/export`). The site loads the first stored server on
-startup, falling back to `2026-02-05-earth.json` only when the database is
-empty.
+startup; if the database is empty it shows a prompt to upload a JSON file
+instead (falling back to `2026-02-05-earth.json` only when the API itself
+is unavailable, e.g. under a plain static server).
 
 ### Option 2 — Any static file server
 

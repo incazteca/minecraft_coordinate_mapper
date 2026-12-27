@@ -97,6 +97,19 @@
         <div class="stat"><b id="statY">–</b>Y range</div>
       </div>
     </header>
+    <div id="emptyState" hidden style="margin:12px 14px 0;padding:12px;background:var(--panel2);border:1px solid var(--accent);border-radius:8px;font-size:13.5px;line-height:1.5">
+      <b>No servers in the database yet.</b><br>
+      Upload a JSON file with a list of POIs below to get started.
+    </div>
+    <form id="uploadForm" style="margin:12px 14px 4px;padding:12px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;display:flex;flex-direction:column;gap:8px;font-size:13px">
+      <b>Upload a server</b>
+      <label>POI JSON file <input id="uploadFile" type="file" accept=".json,application/json" required style="display:block;margin-top:4px"></label>
+      <label>Server name <input id="uploadName" type="text" required placeholder="e.g. Earth" style="display:block;width:100%;margin-top:4px;padding:7px;background:#0d131b;color:var(--text);border:1px solid var(--line);border-radius:7px"></label>
+      <label>Server address <input id="uploadAddress" type="text" required placeholder="e.g. play.example.com" style="display:block;width:100%;margin-top:4px;padding:7px;background:#0d131b;color:var(--text);border:1px solid var(--line);border-radius:7px"></label>
+      <label>Description <textarea id="uploadDescription" rows="2" placeholder="Optional description" style="display:block;width:100%;margin-top:4px;padding:7px;background:#0d131b;color:var(--text);border:1px solid var(--line);border-radius:7px"></textarea></label>
+      <button type="submit" style="background:var(--accent);border:none;border-radius:7px;padding:8px;cursor:pointer;font-weight:600">Upload server</button>
+      <div id="uploadMsg" role="alert" style="min-height:1em"></div>
+    </form>
     <input id="search" type="search" placeholder="Filter POIs by name…" autocomplete="off">
     <ul id="list"></ul>
   </aside>
@@ -486,39 +499,100 @@ function animate() {
 }
 
 let currentServer = null; // server loaded from the SQLite-backed API, if any
+let animStarted = false;
+function startAnimate() { if (!animStarted) { animStarted = true; animate(); } }
+function showPois() {
+  pois = pois.filter(p => Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z));
+  const empty = !pois.length;
+  document.getElementById('emptyState').hidden = !empty;
+  if (empty) {
+    ['statCount', 'statX', 'statZ', 'statY'].forEach(id => document.getElementById(id).textContent = '–');
+    document.getElementById('list').innerHTML = '<li class="empty">No POIs to show — upload a server above.</li>';
+    resize();
+    document.getElementById('loading')?.remove();
+    startAnimate();
+    return;
+  }
+  center.x = (Math.min(...pois.map(p => p.x)) + Math.max(...pois.map(p => p.x))) / 2;
+  center.z = (Math.min(...pois.map(p => p.z)) + Math.max(...pois.map(p => p.z))) / 2;
+  document.getElementById('statCount').textContent = pois.length;
+  document.getElementById('statX').textContent = `${Math.min(...pois.map(p => p.x))} … ${Math.max(...pois.map(p => p.x))}`;
+  document.getElementById('statZ').textContent = `${Math.min(...pois.map(p => p.z))} … ${Math.max(...pois.map(p => p.z))}`;
+  document.getElementById('statY').textContent = `${Math.min(...pois.map(p => p.y))} … ${Math.max(...pois.map(p => p.y))}`;
+  resize(); buildWorld(); renderList(); resetView();
+  document.getElementById('loading')?.remove();
+  startAnimate();
+}
+async function loadServer(id) {
+  const res = await fetch(`/api/servers/${id}`);
+  if (!res.ok) throw new Error(res.status);
+  currentServer = await res.json();
+  pois = currentServer.pois; selected = null;
+  showPois();
+}
+/* ---------------- upload ---------------- */
+// Same schema the server enforces: a non-empty JSON array of objects with
+// exactly finite numeric x, y, z and a non-empty string label.
+function validateUploadedPois(data) {
+  if (!Array.isArray(data) || !data.length) return 'The file must contain a non-empty JSON array of POIs.';
+  for (let i = 0; i < data.length; i++) {
+    const p = data[i];
+    if (!p || typeof p !== 'object' || Array.isArray(p)) return `Entry ${i}: POI must be a JSON object.`;
+    if (Object.keys(p).length !== 4 || !['x', 'y', 'z', 'label'].every(k => k in p))
+      return `Entry ${i}: POI must have exactly the keys x, y, z and label.`;
+    for (const k of ['x', 'y', 'z'])
+      if (typeof p[k] !== 'number' || !Number.isFinite(p[k])) return `Entry ${i}: "${k}" must be a finite number.`;
+    if (typeof p.label !== 'string' || !p.label.trim()) return `Entry ${i}: "label" must be a non-empty string.`;
+  }
+  return null;
+}
+document.getElementById('uploadForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const msg = document.getElementById('uploadMsg');
+  msg.style.color = ''; msg.textContent = 'Uploading…';
+  const file = document.getElementById('uploadFile').files[0];
+  if (!file) { msg.textContent = 'Choose a JSON file first.'; return; }
+  let data;
+  try { data = JSON.parse(await file.text()); }
+  catch { msg.style.color = 'var(--danger)'; msg.textContent = 'That file is not valid JSON.'; return; }
+  const err = validateUploadedPois(data);
+  if (err) { msg.style.color = 'var(--danger)'; msg.textContent = err; return; }
+  const res = await fetch('/api/servers', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: document.getElementById('uploadName').value.trim(),
+      address: document.getElementById('uploadAddress').value.trim(),
+      description: document.getElementById('uploadDescription').value.trim(),
+      pois: data
+    })
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    msg.style.color = 'var(--danger)'; msg.textContent = body.error || `Upload failed (${res.status}).`; return;
+  }
+  const created = await res.json();
+  msg.style.color = 'var(--accent2)';
+  msg.textContent = `Uploaded “${created.name}” with ${created.pois.length} POIs.`;
+  e.target.reset();
+  await loadServer(created.id);
+});
 /* ---------------- boot ---------------- */
 async function boot() {
   try {
     const res = await fetch('/api/servers');
     if (!res.ok) throw new Error(res.status);
     const servers = await res.json();
-    if (servers.length) {
-      const detail = await (await fetch(`/api/servers/${servers[0].id}`)).json();
-      currentServer = detail; pois = detail.pois;
-    } else throw new Error('no servers in database');
+    if (servers.length) { await loadServer(servers[0].id); return; }
+    pois = []; showPois(); return; // empty database: prompt to upload
   } catch {
-    // No database data yet (or API unavailable): fall back to the bundled
-    // JSON so the page still renders. The upload feature (next step)
-    // replaces this fallback.
+    // API unavailable (e.g. a plain static server): fall back to the bundled JSON.
     try {
       const res = await fetch('2026-02-05-earth.json');
       if (!res.ok) throw new Error(res.status);
       pois = await res.json();
     } catch { pois = FALLBACK; }
+    showPois();
   }
-  pois = pois.filter(p => Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z));
-
-  center.x = (Math.min(...pois.map(p => p.x)) + Math.max(...pois.map(p => p.x))) / 2;
-  center.z = (Math.min(...pois.map(p => p.z)) + Math.max(...pois.map(p => p.z))) / 2;
-
-  document.getElementById('statCount').textContent = pois.length;
-  document.getElementById('statX').textContent = `${Math.min(...pois.map(p => p.x))} … ${Math.max(...pois.map(p => p.x))}`;
-  document.getElementById('statZ').textContent = `${Math.min(...pois.map(p => p.z))} … ${Math.max(...pois.map(p => p.z))}`;
-  document.getElementById('statY').textContent = `${Math.min(...pois.map(p => p.y))} … ${Math.max(...pois.map(p => p.y))}`;
-
-  resize(); buildWorld(); renderList(); resetView();
-  document.getElementById('loading').remove();
-  animate();
 }
 boot();
 </script>
