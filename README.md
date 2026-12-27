@@ -24,7 +24,8 @@ A single-page web app that plots the Minecraft points of interest from
 | File | Purpose |
 | --- | --- |
 | `index.html` | The entire app: markup, styles, and the Three.js scene. No build step. |
-| `2026-02-05-earth.json` | POI data, fetched at runtime by `index.html`. |
+| `server.js` | Node.js (stdlib only) server: serves the site and a JSON API backed by a SQLite database (`pois.db`, via the built-in `node:sqlite`). |
+| `2026-02-05-earth.json` | Example POI data in the upload/export format; used as a fallback when the database has no servers yet. |
 | `README.md` | This file. |
 | `Smolfile` | SmolVM environment definition used to run the coding agent; not needed to run the app. |
 
@@ -54,26 +55,27 @@ You need only:
 
 ## Running the app
 
-### Option 1 — Python 3
+### Option 1 — Node.js server (recommended, persistent)
 
 ```bash
-python3 -m http.server 8000
+node server.js          # http://localhost:8000  (PORT / POI_DB env vars)
 ```
 
-Then open <http://localhost:8000/> in your browser. Stop the server with
-`Ctrl+C`.
+Servers and their POIs are stored in a SQLite database (`pois.db`) and
+served through a small JSON API (`GET /api/servers`, `GET /api/servers/:id`,
+`POST /api/servers`, `POST /api/servers/:id/pois`,
+`GET /api/servers/:id/export`). The site loads the first stored server on
+startup, falling back to `2026-02-05-earth.json` only when the database is
+empty.
 
-### Option 2 — Node.js
+### Option 2 — Any static file server
 
 ```bash
-npx serve .
+python3 -m http.server 8000   # or: npx serve .
 ```
 
-Then open the URL printed in the terminal (usually
-<http://localhost:3000/>). Stop it with `Ctrl+C`.
-
-Any other static server works too, as long as it serves the whole directory
-so `index.html` and `2026-02-05-earth.json` are both reachable.
+Then open the printed URL. Without `server.js` there is no database — the
+page falls back to `2026-02-05-earth.json`.
 
 ## Data format
 

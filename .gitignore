@@ -1,0 +1,5 @@
+pois.db
+pois.db-journal
+pois.db-wal
+pois.db-shm
+node_modules/

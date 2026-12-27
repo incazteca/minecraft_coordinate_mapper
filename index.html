@@ -485,13 +485,27 @@ function animate() {
   renderer.render(scene, camera);
 }
 
+let currentServer = null; // server loaded from the SQLite-backed API, if any
 /* ---------------- boot ---------------- */
 async function boot() {
   try {
-    const res = await fetch('2026-02-05-earth.json');
+    const res = await fetch('/api/servers');
     if (!res.ok) throw new Error(res.status);
-    pois = await res.json();
-  } catch { pois = FALLBACK; }
+    const servers = await res.json();
+    if (servers.length) {
+      const detail = await (await fetch(`/api/servers/${servers[0].id}`)).json();
+      currentServer = detail; pois = detail.pois;
+    } else throw new Error('no servers in database');
+  } catch {
+    // No database data yet (or API unavailable): fall back to the bundled
+    // JSON so the page still renders. The upload feature (next step)
+    // replaces this fallback.
+    try {
+      const res = await fetch('2026-02-05-earth.json');
+      if (!res.ok) throw new Error(res.status);
+      pois = await res.json();
+    } catch { pois = FALLBACK; }
+  }
   pois = pois.filter(p => Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z));
 
   center.x = (Math.min(...pois.map(p => p.x)) + Math.max(...pois.map(p => p.x))) / 2;
