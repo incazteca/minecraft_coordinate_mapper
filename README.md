@@ -18,6 +18,8 @@ A single-page web app that plots the Minecraft points of interest from
 - Hover tooltips, label / height-line toggles, and a responsive layout
 - **Export POIs (JSON)** — downloads the currently displayed POIs as a JSON
   array in the same `{x, y, z, label}` format as `2026-02-05-earth.json`
+- **Server selector** — switch between previously uploaded servers (name,
+  address, and POI count shown); only the selected server's POIs are displayed
 - **Upload a server** — provide a POI JSON file plus a server name, address,
   and description to store a new server in the database. Malformed JSON and
   files not matching the `{x, y, z, label}` schema are rejected. When the

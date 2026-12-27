@@ -88,7 +88,7 @@
   <aside>
     <header>
       <h1>🗺️ Earth <span>POIs</span> · 3D</h1>
-      <p>Points of interest from <code>2026-02-05-earth.json</code>.<br>
+      <p id="serverInfo">Points of interest from <code>2026-02-05-earth.json</code>.<br>
          <b>Y = height</b> in Minecraft. X/Z are horizontal.</p>
       <div class="stats">
         <div class="stat"><b id="statCount">–</b>POIs</div>
@@ -97,6 +97,9 @@
         <div class="stat"><b id="statY">–</b>Y range</div>
       </div>
     </header>
+    <label style="display:block;margin:12px 14px 0;font-size:13px">Server
+      <select id="serverSelect" style="display:block;width:100%;margin-top:4px;padding:8px;background:#0d131b;color:var(--text);border:1px solid var(--line);border-radius:8px"></select>
+    </label>
     <div id="emptyState" hidden style="margin:12px 14px 0;padding:12px;background:var(--panel2);border:1px solid var(--accent);border-radius:8px;font-size:13.5px;line-height:1.5">
       <b>No servers in the database yet.</b><br>
       Upload a JSON file with a list of POIs below to get started.
@@ -244,7 +247,8 @@ function textSprite(text, { size = 44, color = '#fff', bg = 'rgba(13,19,27,0.82)
 }
 
 function buildWorld() {
-  scene.traverse(o => { if (o.userData.world) scene.remove(o); });
+  const stale = []; scene.traverse(o => { if (o.userData.world) stale.push(o); });
+  stale.forEach(o => scene.remove(o));
   markerGroup = new THREE.Group(); dropGroup = new THREE.Group(); labelGroup = new THREE.Group();
   [markerGroup, dropGroup, labelGroup].forEach(g => { g.userData.world = true; scene.add(g); });
   markerMeshes = [];
@@ -528,8 +532,41 @@ async function loadServer(id) {
   if (!res.ok) throw new Error(res.status);
   currentServer = await res.json();
   pois = currentServer.pois; selected = null;
+  const sel = document.getElementById('serverSelect');
+  if (sel) sel.value = String(id);
+  const info = document.getElementById('serverInfo');
+  if (info) {
+    info.innerHTML = '';
+    const b = document.createElement('b'); b.textContent = currentServer.name;
+    info.appendChild(b);
+    info.appendChild(document.createTextNode(` — ${currentServer.address}`));
+    if (currentServer.description) info.appendChild(document.createTextNode(` · ${currentServer.description}`));
+    info.appendChild(document.createElement('br'));
+    info.appendChild(document.createTextNode('Y = height in Minecraft. X/Z are horizontal.'));
+  }
   showPois();
 }
+async function refreshServerList(selectedId) {
+  const sel = document.getElementById('serverSelect');
+  try {
+    const res = await fetch('/api/servers');
+    if (!res.ok) throw new Error(res.status);
+    const servers = await res.json();
+    sel.innerHTML = '';
+    if (!servers.length) {
+      const o = document.createElement('option'); o.value = ''; o.textContent = 'No servers uploaded yet'; sel.appendChild(o);
+    }
+    servers.forEach(s => {
+      const o = document.createElement('option'); o.value = String(s.id);
+      o.textContent = `${s.name} (${s.address}) — ${s.poi_count} POIs`;
+      sel.appendChild(o);
+    });
+    if (selectedId !== undefined) sel.value = String(selectedId);
+  } catch { /* API unavailable: selector stays empty, static fallback applies */ }
+}
+document.getElementById('serverSelect').addEventListener('change', async e => {
+  if (e.target.value) await loadServer(Number(e.target.value));
+});
 /* ---------------- upload ---------------- */
 // Same schema the server enforces: a non-empty JSON array of objects with
 // exactly finite numeric x, y, z and a non-empty string label.
@@ -571,6 +608,7 @@ document.getElementById('uploadForm').addEventListener('submit', async e => {
     msg.style.color = 'var(--danger)'; msg.textContent = body.error || `Upload failed (${res.status}).`; return;
   }
   const created = await res.json();
+  await refreshServerList(created.id);
   msg.style.color = 'var(--accent2)';
   msg.textContent = `Uploaded “${created.name}” with ${created.pois.length} POIs.`;
   e.target.reset();
@@ -582,6 +620,7 @@ async function boot() {
     const res = await fetch('/api/servers');
     if (!res.ok) throw new Error(res.status);
     const servers = await res.json();
+    await refreshServerList(servers[0]?.id);
     if (servers.length) { await loadServer(servers[0].id); return; }
     pois = []; showPois(); return; // empty database: prompt to upload
   } catch {
